@@ -107,7 +107,7 @@ async def compare_tokens(cg: CoinGeckoOnchainClient, queries: list[str]) -> Comp
         raise ValueError("Provide at least 2 Solana tokens (mints or tickers) to compare.")
 
     dds: list[TokenDueDiligence] = await asyncio.gather(
-        *[analyze_solana_token(cg, q) for q in cleaned]
+        *[analyze_solana_token(cg, q, include_deep=False) for q in cleaned]
     )
 
     # Re-index receipts cleanly so receipt_ids are globally unique across compared tokens

@@ -192,8 +192,11 @@ class CoinGeckoOnchainClient:
             else "https://api.coingecko.com/api/v3"
         )
         self._cache: dict[str, tuple[float, int, dict[str, Any]]] = {}
-        self._ttl_seconds = 60.0
-        self._sem = asyncio.Semaphore(3)
+        self._ttl_seconds = 120.0
+        # Free-tier GeckoTerminal enforces ~30 req/min; serialize & pace uncached free calls
+        self._sem = asyncio.Semaphore(4 if self.pro_key else 1)
+        self._min_interval = 0.05 if self.pro_key else 0.65
+        self._last_req_ts = 0.0
 
     def _headers(self, for_cg_v3: bool = False) -> dict[str, str]:
         h = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -210,19 +213,23 @@ class CoinGeckoOnchainClient:
             return cached[1], cached[2]
 
         async with self._sem:
-            # Re-check cache after acquiring semaphore
             now = time.monotonic()
             cached = self._cache.get(url)
             if cached and (now - cached[0]) < self._ttl_seconds:
                 return cached[1], cached[2]
 
+            wait_gap = self._min_interval - (now - self._last_req_ts)
+            if wait_gap > 0:
+                await asyncio.sleep(wait_gap)
+
             last_exc: Exception | None = None
             async with httpx.AsyncClient(timeout=18.0) as client:
-                for attempt in range(3):
+                for attempt in range(4):
                     try:
+                        self._last_req_ts = time.monotonic()
                         resp = await client.get(url, headers=self._headers(for_cg_v3=for_cg_v3))
-                        if resp.status_code == 429 and attempt < 2:
-                            wait = min(4.0, float(resp.headers.get("Retry-After", 1.5 * (attempt + 1))))
+                        if resp.status_code == 429 and attempt < 3:
+                            wait = min(6.0, float(resp.headers.get("Retry-After", 1.8 * (attempt + 1))))
                             await asyncio.sleep(wait)
                             continue
                         resp.raise_for_status()
@@ -231,8 +238,8 @@ class CoinGeckoOnchainClient:
                         return resp.status_code, data
                     except Exception as exc:
                         last_exc = exc
-                        if attempt < 2:
-                            await asyncio.sleep(0.8 * (attempt + 1))
+                        if attempt < 3:
+                            await asyncio.sleep(1.0 * (attempt + 1))
             raise last_exc or RuntimeError(f"Failed to fetch {url}")
 
     async def get_sol_price(self, ledger: ReceiptLedger) -> tuple[float | None, float | None, str]:

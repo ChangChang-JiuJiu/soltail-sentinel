@@ -158,7 +158,12 @@ async def build_solana_radar(cg: CoinGeckoOnchainClient) -> RadarResponse:
     )
 
 
-async def analyze_solana_token(cg: CoinGeckoOnchainClient, query: str) -> TokenDueDiligence:
+async def analyze_solana_token(
+    cg: CoinGeckoOnchainClient,
+    query: str,
+    *,
+    include_deep: bool = True,
+) -> TokenDueDiligence:
     ledger = ReceiptLedger()
     mint = await cg.search_solana_token(query, ledger)
     if not mint:
@@ -199,37 +204,42 @@ async def analyze_solana_token(cg: CoinGeckoOnchainClient, query: str) -> TokenD
     ohlcv_rid: str | None = None
     trades_rid: str | None = None
 
-    if primary_pool_addr:
-        (raw_ohlcv, ohlcv_rid), (raw_trades, trades_rid) = await asyncio.gather(
+    if primary_pool_addr and include_deep:
+        ohlcv_res, trades_res = await asyncio.gather(
             cg.get_pool_ohlcv_1h(primary_pool_addr, ledger, limit=24),
             cg.get_pool_trades(primary_pool_addr, ledger),
+            return_exceptions=True,
         )
-        for row in reversed(raw_ohlcv):  # chronological oldest -> newest
-            if len(row) >= 6:
-                candles.append(
-                    CandlePoint(
-                        timestamp=int(row[0]),
-                        open=float(row[1]),
-                        high=float(row[2]),
-                        low=float(row[3]),
-                        close=float(row[4]),
-                        volume_usd=float(row[5]),
+        if not isinstance(ohlcv_res, Exception):
+            raw_ohlcv, ohlcv_rid = ohlcv_res
+            for row in reversed(raw_ohlcv):  # chronological oldest -> newest
+                if len(row) >= 6:
+                    candles.append(
+                        CandlePoint(
+                            timestamp=int(row[0]),
+                            open=float(row[1]),
+                            high=float(row[2]),
+                            low=float(row[3]),
+                            close=float(row[4]),
+                            volume_usd=float(row[5]),
+                        )
+                    )
+        if not isinstance(trades_res, Exception):
+            raw_trades, trades_rid = trades_res
+            for t in raw_trades:
+                ta = t.get("attributes") or {}
+                trades.append(
+                    TradeSnapshot(
+                        tx_hash=ta.get("tx_hash", ""),
+                        block_timestamp=ta.get("block_timestamp", ""),
+                        kind=ta.get("kind", "unknown"),
+                        volume_usd=_safe_float(ta.get("volume_in_usd")) or 0.0,
+                        price_usd=_safe_float(ta.get("price_to_in_usd"))
+                        or _safe_float(ta.get("price_from_in_usd"))
+                        or (price_usd or 0.0),
+                        maker=ta.get("tx_from_address"),
                     )
                 )
-        for t in raw_trades:
-            ta = t.get("attributes") or {}
-            trades.append(
-                TradeSnapshot(
-                    tx_hash=ta.get("tx_hash", ""),
-                    block_timestamp=ta.get("block_timestamp", ""),
-                    kind=ta.get("kind", "unknown"),
-                    volume_usd=_safe_float(ta.get("volume_in_usd")) or 0.0,
-                    price_usd=_safe_float(ta.get("price_to_in_usd"))
-                    or _safe_float(ta.get("price_from_in_usd"))
-                    or (price_usd or 0.0),
-                    maker=ta.get("tx_from_address"),
-                )
-            )
 
     # Derived deterministic metrics tracked for grounding verification
     derived_nums: list[float] = []
