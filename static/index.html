@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolTail Sentinel — Grounded Solana Long-Tail DD Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(51, 65, 85, 0.75); backdrop-filter: blur(12px); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .tab-active { background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: #10b981; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-emerald-500/20">S</div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white flex items-center gap-2">
+            SolTail Sentinel
+            <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Zero-Hallucination Grounded AI</span>
+          </h1>
+          <p class="text-xs text-slate-400">Solana Long-Tail Due-Diligence & Anomaly Radar · Powered by CoinGecko MCP + Onchain API</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="solTicker" class="mono text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">SOL: loading...</span>
+        <button onclick="openMcpModal()" id="mcpBadge" class="mono text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:border-emerald-500/60 transition">
+          MCP: checking...
+        </button>
+        <button onclick="connectPhantom()" id="phantomBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition">
+          Connect Phantom
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Quick Search & Tabs -->
+    <div class="glass rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="tab-radar" onclick="switchTab('radar')" class="tab-active text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700 transition">
+          1. Anomaly Radar
+        </button>
+        <button id="tab-dd" onclick="switchTab('dd')" class="text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+          2. Token DD Memo
+        </button>
+        <button id="tab-chat" onclick="switchTab('chat')" class="text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+          3. Grounded AI Chat
+        </button>
+        <button id="tab-wallet" onclick="switchTab('wallet')" class="text-xs font-semibold px-3.5 py-2 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+          4. Wallet Audit
+        </button>
+      </div>
+
+      <form onsubmit="handleQuickSearch(event)" class="flex items-center gap-2 flex-1 max-w-xl">
+        <input id="quickQuery" type="text" placeholder="Paste Solana mint address or ticker (e.g. BONK, JUP, WIF)..."
+          class="mono text-xs flex-1 bg-slate-900/90 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <button type="submit" class="text-xs font-semibold px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">
+          Audit Token
+        </button>
+      </form>
+    </div>
+
+    <!-- SECTION 1: LIVE RADAR -->
+    <section id="view-radar" class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-white uppercase tracking-wider">Live Solana Long-Tail Anomaly Radar</h2>
+          <p class="text-xs text-slate-400">Real-time CoinGecko Onchain trending & brand-new Solana DEX pools ranked by anomaly signals.</p>
+        </div>
+        <button onclick="loadRadar()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+          Refresh Live Feed
+        </button>
+      </div>
+
+      <div id="radarGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="glass rounded-xl p-6 text-xs text-slate-400 col-span-full">Fetching live Solana pools from CoinGecko Onchain API...</div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: TOKEN DUE DILIGENCE -->
+    <section id="view-dd" class="hidden space-y-5">
+      <div id="ddPlaceholder" class="glass rounded-2xl p-8 text-center space-y-3">
+        <p class="text-sm text-slate-300 font-medium">Run a zero-hallucination CoinGecko Due-Diligence Audit on any Solana token.</p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button onclick="runDD('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')" class="mono text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Audit BONK</button>
+          <button onclick="runDD('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')" class="mono text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Audit JUP</button>
+          <button onclick="runDD('EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm')" class="mono text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Audit WIF</button>
+        </div>
+      </div>
+
+      <div id="ddContent" class="hidden space-y-5"></div>
+    </section>
+
+    <!-- SECTION 3: GROUNDED AI AGENT CHAT -->
+    <section id="view-chat" class="hidden space-y-4">
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="sendChatPreset('Compare BONK vs JUP risk and liquidity')" class="mono text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300">Compare BONK vs JUP</button>
+          <button onclick="sendChatPreset('Show top trending Solana long-tail movers now')" class="mono text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300">Top Solana Movers Now</button>
+          <button onclick="sendChatPreset('Why is WIF moving right now? Run full risk check')" class="mono text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300">Why is WIF moving?</button>
+        </div>
+        <form onsubmit="handleChatSubmit(event)" class="flex gap-2">
+          <input id="chatInput" type="text" placeholder="Ask SolTail Sentinel anything about Solana tokens (every number verified against CoinGecko receipts)..."
+            class="mono text-xs flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          <button type="submit" class="text-xs font-semibold px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950">Ask Agent</button>
+        </form>
+      </div>
+      <div id="chatLog" class="space-y-3">
+        <div class="glass rounded-2xl p-6 text-xs text-slate-400">Try a prompt above — every numeric figure in the response is verified in real time against live CoinGecko Onchain receipts.</div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: WALLET PORTFOLIO AUDIT -->
+    <section id="view-wallet" class="hidden space-y-4">
+      <div class="glass rounded-2xl p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <input id="walletInput" type="text" placeholder="Enter any Solana wallet public address (or click Connect Phantom above)..."
+          class="mono text-xs flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500" />
+        <button onclick="runWalletAudit()" class="text-xs font-semibold px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white">
+          Audit Exit Liquidity
+        </button>
+      </div>
+      <div id="walletContent" class="glass rounded-2xl p-6 text-xs text-slate-400">
+        Connect your Phantom wallet or paste a Solana address to inspect live SPL token balances and long-tail exit-liquidity trap exposure.
+      </div>
+    </section>
+  </main>
+
+  <!-- MCP Inspector Modal -->
+  <div id="mcpModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-xl w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">CoinGecko Official MCP Handshake Proof</h3>
+        <button onclick="document.getElementById('mcpModal').classList.add('hidden')" class="text-xs text-slate-400 hover:text-white">Close</button>
+      </div>
+      <pre id="mcpJson" class="mono text-[11px] bg-slate-950 border border-slate-800 rounded-xl p-3 overflow-auto max-h-96 text-emerald-300"></pre>
+    </div>
+  </div>
+
+  <script>
+    let lastDD = null;
+    let mcpData = null;
+
+    function fmtUsd(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return 'N/A';
+      if (Math.abs(v) >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+      if (Math.abs(v) >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+      if (Math.abs(v) >= 1e3) return '$' + (v / 1e3).toFixed(2) + 'K';
+      if (Math.abs(v) >= 1) return '$' + v.toFixed(4);
+      if (Math.abs(v) >= 0.0001) return '$' + v.toFixed(6);
+      return '$' + v.toFixed(8);
+    }
+
+    function fmtPct(v) {
+      if (v === null || v === undefined) return 'N/A';
+      const cls = v >= 0 ? 'text-emerald-400' : 'text-rose-400';
+      return `<span class="${cls}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+    }
+
+    function riskColor(score) {
+      if (score >= 70) return 'text-rose-400 border-rose-500/40 bg-rose-500/10';
+      if (score >= 45) return 'text-amber-300 border-amber-500/40 bg-amber-500/10';
+      if (score >= 25) return 'text-sky-300 border-sky-500/40 bg-sky-500/10';
+      return 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10';
+    }
+
+    function switchTab(name) {
+      ['radar', 'dd', 'chat', 'wallet'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById('tab-' + t);
+        btn.classList.toggle('tab-active', t === name);
+      });
+    }
+
+    function sendChatPreset(txt) {
+      document.getElementById('chatInput').value = txt;
+      runChat(txt);
+    }
+
+    function handleChatSubmit(e) {
+      e.preventDefault();
+      const txt = document.getElementById('chatInput').value.trim();
+      if (txt) runChat(txt);
+    }
+
+    async function runChat(message) {
+      switchTab('chat');
+      const log = document.getElementById('chatLog');
+      log.innerHTML = `<div class="glass rounded-2xl p-5 text-xs mono text-emerald-300">Agent running live CoinGecko Solana queries & zero-hallucination verification for: "${message}"...</div>`;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Chat error');
+        }
+        const c = await res.json();
+        log.innerHTML = `
+          <div class="glass rounded-2xl p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold text-white">Query: <span class="text-emerald-300">${c.user_message}</span> <span class="mono text-[10px] text-slate-400">(${c.intent})</span></div>
+              <span class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
+                ✓ ${c.grounding.grounding_score_pct}% Grounded (${c.grounding.verified_claims}/${c.grounding.total_claims})
+              </span>
+            </div>
+            <ul class="space-y-2 text-xs">
+              ${c.claims.map(cl => `
+                <li class="p-2.5 rounded-lg bg-slate-950/70 border border-emerald-500/25">
+                  <span class="mono text-[10px] font-bold text-emerald-400 mr-1">[VERIFIED]</span>
+                  <span class="text-slate-200">${cl.claim_text}</span>
+                </li>
+              `).join('')}
+            </ul>
+            <div class="pt-2 border-t border-slate-800 mono text-[11px] text-slate-400 flex flex-wrap gap-3">
+              ${c.receipts.map(r => `<span><strong class="text-emerald-400">[${r.receipt_id}]</strong> ${r.source} (${r.http_status})</span>`).join('')}
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        log.innerHTML = `<div class="glass rounded-2xl p-5 text-xs mono text-rose-400">Chat failed: ${e.message}</div>`;
+      }
+    }
+
+    function handleQuickSearch(e) {
+      e.preventDefault();
+      const q = document.getElementById('quickQuery').value.trim();
+      if (q) runDD(q);
+    }
+
+    async function checkMcp() {
+      const badge = document.getElementById('mcpBadge');
+      try {
+        const r = await fetch('/api/mcp/status');
+        mcpData = await r.json();
+        if (mcpData.connected) {
+          badge.innerHTML = `<span class="text-emerald-400">●</span> CoinGecko MCP v${mcpData.server_version || 'live'}`;
+        } else {
+          badge.innerHTML = `<span class="text-amber-400">●</span> MCP Offline`;
+        }
+      } catch (e) {
+        badge.textContent = 'MCP Error';
+      }
+    }
+
+    function openMcpModal() {
+      document.getElementById('mcpJson').textContent = JSON.stringify(mcpData || { status: 'loading' }, null, 2);
+      document.getElementById('mcpModal').classList.remove('hidden');
+    }
+
+    async function loadRadar() {
+      const grid = document.getElementById('radarGrid');
+      grid.innerHTML = `<div class="glass rounded-xl p-6 text-xs text-slate-400 col-span-full">Scanning live Solana trending & new pools via CoinGecko Onchain API...</div>`;
+      try {
+        const res = await fetch('/api/radar');
+        const data = await res.json();
+        if (data.sol_price_usd) {
+          document.getElementById('solTicker').innerHTML = `SOL ${fmtUsd(data.sol_price_usd)} (${fmtPct(data.sol_change_24h_pct)})`;
+        }
+        grid.innerHTML = data.pools.map(p => `
+          <div class="glass rounded-xl p-4 flex flex-col justify-between gap-3 hover:border-emerald-500/50 transition">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-white">${p.name}</div>
+                  <div class="mono text-[11px] text-slate-400">${p.dex} · ${p.source_feed} · ${p.token_address.slice(0,6)}...${p.token_address.slice(-4)}</div>
+                </div>
+                <div class="text-right mono text-xs">
+                  <div class="text-white font-semibold">${fmtUsd(p.price_usd)}</div>
+                  <div>24h ${fmtPct(p.price_change_h24_pct)}</div>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-[11px] mono bg-slate-950/60 rounded-lg p-2">
+                <div><span class="text-slate-500 block">Reserve</span>${fmtUsd(p.reserve_in_usd)}</div>
+                <div><span class="text-slate-500 block">24h Vol</span>${fmtUsd(p.volume_24h_usd)}</div>
+                <div><span class="text-slate-500 block">1h Chg</span>${fmtPct(p.price_change_h1_pct)}</div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(p.anomaly_tags || []).map(tag => `<span class="mono text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">${tag}</span>`).join('')}
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+              <a href="${p.geckoterminal_url}" target="_blank" class="text-[11px] text-slate-400 hover:text-white">GeckoTerminal ↗</a>
+              <button onclick="runDD('${p.token_address}')" class="text-xs font-semibold px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 transition">
+                Run Grounded DD →
+              </button>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        grid.innerHTML = `<div class="glass rounded-xl p-6 text-xs text-rose-400 col-span-full">Radar fetch failed: ${e}</div>`;
+      }
+    }
+
+    function renderSparkline(candles) {
+      if (!candles || candles.length < 2) return '<div class="text-xs text-slate-500">No hourly OHLCV candles available.</div>';
+      const w = 520, h = 110, pad = 8;
+      const closes = candles.map(c => c.close);
+      const min = Math.min(...closes), max = Math.max(...closes);
+      const span = max - min || 1;
+      const pts = closes.map((v, i) => {
+        const x = pad + (i / (closes.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - min) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const up = closes[closes.length - 1] >= closes[0];
+      const stroke = up ? '#34d399' : '#fb7185';
+      return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-28 bg-slate-950/60 rounded-xl border border-slate-800">
+        <polyline fill="none" stroke="${stroke}" stroke-width="2.2" points="${pts}" />
+      </svg>`;
+    }
+
+    async function runDD(query) {
+      switchTab('dd');
+      document.getElementById('quickQuery').value = query;
+      document.getElementById('ddPlaceholder').classList.add('hidden');
+      const box = document.getElementById('ddContent');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs text-emerald-300 mono">Querying live CoinGecko Solana Onchain API (Token + Top Pools + 24h OHLCV + Live Trades) & running Zero-Hallucination Grounding Audit...</div>`;
+
+      try {
+        const res = await fetch('/api/dd/' + encodeURIComponent(query));
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Lookup failed');
+        }
+        const d = await res.json();
+        lastDD = d;
+        const gBadge = d.grounding.strict_pass
+          ? `<span class="mono text-xs px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">✓ Grounding Verified: ${d.grounding.grounding_score_pct}% (${d.grounding.verified_claims}/${d.grounding.total_claims} claims)</span>`
+          : `<span class="mono text-xs px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold">⚠ Grounding Alert: ${d.grounding.grounding_score_pct}%</span>`;
+
+        box.innerHTML = `
+          <!-- Header Card -->
+          <div class="glass rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-black text-white">${d.name} <span class="text-emerald-400">(${d.symbol})</span></h2>
+                ${gBadge}
+              </div>
+              <div class="mono text-xs text-slate-400 break-all">Solana Mint: ${d.token_address} · Pool: ${d.primary_pool_name || 'N/A'} (${d.primary_dex || 'Solana DEX'})</div>
+              <div class="flex flex-wrap gap-2 pt-2">
+                <a href="${d.links.jupiter_swap}" target="_blank" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950">Swap on Jupiter ↗</a>
+                <a href="${d.links.geckoterminal_token}" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">GeckoTerminal ↗</a>
+                <a href="${d.links.solscan}" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">Solscan ↗</a>
+                <a href="${d.links.solana_blink_action}" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 border border-purple-500/40 text-purple-300">Solana Blink JSON ↗</a>
+                <button onclick="copyMemo()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">Copy Markdown Memo</button>
+              </div>
+            </div>
+            <div class="rounded-2xl border px-6 py-4 text-center ${riskColor(d.overall_risk_score)}">
+              <div class="text-[11px] uppercase tracking-wider font-semibold">Composite Risk</div>
+              <div class="text-3xl font-black mono">${d.overall_risk_score}<span class="text-sm font-normal">/100</span></div>
+              <div class="text-xs font-bold">${d.risk_grade}</div>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mono">
+            <div class="glass rounded-xl p-3"><div class="text-[11px] text-slate-400">Live Price</div><div class="text-sm font-bold text-white">${fmtUsd(d.price_usd)}</div></div>
+            <div class="glass rounded-xl p-3"><div class="text-[11px] text-slate-400">Total Reserve</div><div class="text-sm font-bold text-white">${fmtUsd(d.total_reserve_in_usd)}</div></div>
+            <div class="glass rounded-xl p-3"><div class="text-[11px] text-slate-400">24h Volume</div><div class="text-sm font-bold text-white">${fmtUsd(d.volume_24h_usd)}</div></div>
+            <div class="glass rounded-xl p-3"><div class="text-[11px] text-slate-400">FDV</div><div class="text-sm font-bold text-white">${fmtUsd(d.fdv_usd)}</div></div>
+            <div class="glass rounded-xl p-3"><div class="text-[11px] text-slate-400">Est $10K Sell Impact</div><div class="text-sm font-bold text-amber-300">${d.est_10k_sell_impact_pct !== null ? d.est_10k_sell_impact_pct.toFixed(2) + '%' : 'N/A'}</div></div>
+          </div>
+
+          <!-- Grounded Findings + Chart -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="glass rounded-2xl p-5 space-y-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Why Did It Move? — Grounded Findings</h3>
+              <ul class="space-y-2.5 text-xs leading-relaxed">
+                ${d.why_did_it_move.map(c => `
+                  <li class="p-2.5 rounded-lg bg-slate-950/70 border ${c.verified ? 'border-emerald-500/30' : 'border-rose-500/40'}">
+                    <span class="mono text-[10px] font-bold ${c.verified ? 'text-emerald-400' : 'text-rose-400'} mr-1.5">${c.verified ? '[VERIFIED]' : '[FLAGGED]'}</span>
+                    <span class="text-slate-200">${c.claim_text}</span>
+                    <div class="mono text-[10px] text-slate-500 mt-1">${c.verification_note}</div>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+
+            <div class="glass rounded-2xl p-5 space-y-4">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-400 mb-2">24h Hourly Close Trajectory (CoinGecko OHLCV)</h3>
+                ${renderSparkline(d.candles_1h)}
+              </div>
+              <div class="space-y-2">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-amber-300">5-Pillar Quantitative Risk Breakdown</h3>
+                ${d.risk_pillars.map(p => `
+                  <div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div class="flex justify-between text-xs font-semibold">
+                      <span class="text-white">${p.name}</span>
+                      <span class="mono ${p.score >= 70 ? 'text-rose-400' : p.score >= 45 ? 'text-amber-300' : 'text-emerald-400'}">${p.score}/100 (${p.severity})</span>
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${p.detail}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Receipts Provenance Table -->
+          <div class="glass rounded-2xl p-5 space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Cryptographic-Style Data Provenance Receipts (${d.receipts.length})</h3>
+            <div class="space-y-2 mono text-[11px]">
+              ${d.receipts.map(r => `
+                <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <span class="text-emerald-400 font-bold">[${r.receipt_id}]</span>
+                    <span class="text-cyan-300">${r.source}</span>
+                    <span class="text-slate-500">HTTP ${r.http_status} · ${r.fetched_at_utc}</span>
+                    <div class="text-slate-300 mt-0.5">${r.summary}</div>
+                  </div>
+                  ${r.verification_url ? `<a href="${r.verification_url}" target="_blank" class="text-emerald-400 hover:underline shrink-0">Verify Source ↗</a>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        box.innerHTML = `<div class="glass rounded-2xl p-6 text-xs text-rose-400 mono">Audit failed: ${e.message}</div>`;
+      }
+    }
+
+    function copyMemo() {
+      if (!lastDD) return;
+      navigator.clipboard.writeText(lastDD.memo_markdown);
+      alert('Grounded Markdown DD Memo copied to clipboard!');
+    }
+
+    async function connectPhantom() {
+      const btn = document.getElementById('phantomBtn');
+      const provider = window.solana;
+      if (!provider || !provider.isPhantom) {
+        switchTab('wallet');
+        alert('Phantom wallet extension not detected in this browser. You can paste any Solana public address in the Wallet Risk Audit tab to test live!');
+        return;
+      }
+      try {
+        const resp = await provider.connect();
+        const addr = resp.publicKey.toString();
+        btn.textContent = addr.slice(0, 4) + '...' + addr.slice(-4);
+        document.getElementById('walletInput').value = addr;
+        switchTab('wallet');
+        runWalletAudit();
+      } catch (e) {
+        alert('Phantom connect cancelled: ' + e.message);
+      }
+    }
+
+    async function runWalletAudit() {
+      const addr = document.getElementById('walletInput').value.trim();
+      const box = document.getElementById('walletContent');
+      if (!addr) return;
+      box.innerHTML = `<div class="mono text-purple-300">Querying Solana mainnet RPC + batch-pricing SPL tokens via CoinGecko Onchain API...</div>`;
+      try {
+        const res = await fetch('/api/wallet/' + encodeURIComponent(addr));
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Audit failed');
+        }
+        const w = await res.json();
+        box.innerHTML = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mono">
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3"><div class="text-[11px] text-slate-400">SOL Balance</div><div class="text-sm font-bold text-white">${w.sol_balance} SOL (${fmtUsd(w.sol_value_usd)})</div></div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3"><div class="text-[11px] text-slate-400">Total Priced Value</div><div class="text-sm font-bold text-emerald-300">${fmtUsd(w.total_priced_usd)}</div></div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3"><div class="text-[11px] text-slate-400">Illiquid Exposure</div><div class="text-sm font-bold text-rose-400">${fmtUsd(w.illiquid_exposure_usd)} (${w.illiquid_exposure_pct}%)</div></div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3"><div class="text-[11px] text-slate-400">Grounding Score</div><div class="text-sm font-bold text-emerald-400">${w.grounding.grounding_score_pct}% Verified</div></div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left mono text-xs">
+                <thead class="text-slate-400 border-b border-slate-800">
+                  <tr><th class="py-2">Token</th><th>Balance</th><th>Price</th><th>Value</th><th>Pool Reserve</th><th>Exit Impact</th><th>Risk Flag</th><th>Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/70">
+                  ${w.holdings.map(h => `
+                    <tr>
+                      <td class="py-2 font-bold text-white">${h.symbol} <span class="text-slate-500 font-normal">${h.mint.slice(0,5)}..</span></td>
+                      <td>${h.ui_amount.toLocaleString(undefined,{maximumFractionDigits:4})}</td>
+                      <td>${fmtUsd(h.price_usd)}</td>
+                      <td>${fmtUsd(h.value_usd)}</td>
+                      <td>${fmtUsd(h.reserve_in_usd)}</td>
+                      <td>${h.exit_impact_pct !== null ? h.exit_impact_pct + '%' : 'N/A'}</td>
+                      <td><span class="px-2 py-0.5 rounded text-[10px] ${h.risk_flag === 'LIQUID' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${h.risk_flag}</span></td>
+                      <td><button onclick="runDD('${h.mint}')" class="text-emerald-400 hover:underline">DD →</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        box.innerHTML = `<div class="mono text-rose-400">Wallet audit error: ${e.message}</div>`;
+      }
+    }
+
+    // Boot
+    checkMcp();
+    loadRadar();
+  </script>
+</body>
+</html>

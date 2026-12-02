@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: soltail-sentinel
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: COINGECKO_PRO_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
